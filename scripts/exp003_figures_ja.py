@@ -91,10 +91,23 @@ for name, lo, la, tx, ty in [
                 arrowprops=dict(arrowstyle="->", lw=1.1, color="#7b2d8b"))
 ax.set_title("式根島の地形：西が高く、東へ下る\n—東西勾配は溶岩流の履歴そのもの—", fontsize=17)
 finish(fig, "fig01_hillshade_elevation.png",
-       SRC_GSI + "／地質の注記は既存文献調査に基づく解釈（interim-02）")
+       SRC_GSI + "／地質の注記は既存文献調査に基づく解釈")
 
-# fig02 標高段彩
-fig, ax = map_ax()
+# fig02 標高段彩（SNS第3弾用：丸い湾入部の注記）
+# 湾の位置はOSMノード座標（figures/osm_map_2026-12-17.xml）から取得する。
+# 大浦: natural=bay / 泊・小浜: place=neighbourhood
+import xml.etree.ElementTree as ET
+_osm = ET.parse(os.path.join(OUT, "osm_map_2026-12-17.xml")).getroot()
+BAY_NODES = {}
+for _node in _osm.iter("node"):
+    _tags = {t.get("k"): t.get("v") for t in _node.iter("tag")}
+    if _tags.get("name") in ("泊", "大浦", "小浜") and (
+            _tags.get("natural") == "bay" or _tags.get("place") == "neighbourhood"):
+        BAY_NODES[_tags["name"]] = (float(_node.get("lon")), float(_node.get("lat")))
+assert set(BAY_NODES) == {"泊", "大浦", "小浜"}, BAY_NODES
+print("bay nodes (OSM):", BAY_NODES)
+
+fig, ax = map_ax((10, 8))
 im = ax.imshow(hm, cmap="terrain", extent=extent, origin="upper", vmin=0, vmax=110)
 ax.contour(lons, lats, np.where(np.isnan(h), 0, h), levels=[10, 30, 50, 70, 90],
            colors="k", linewidths=0.35)
@@ -104,8 +117,20 @@ ax.annotate("最高点 107 m", xy=(maxlon, maxlat), xytext=(139.200, 34.318),
             fontsize=11, fontweight="bold",
             bbox=dict(boxstyle="round,pad=0.3", fc="white", alpha=0.9),
             arrowprops=dict(arrowstyle="->", lw=1.4))
-ax.set_title("式根島の標高（等高線 10・30・50・70・90 m）")
-finish(fig, "fig02_elevation.png", SRC_GSI)
+for name, tx, ty in [
+        ("泊", 139.2045, 34.3378),
+        ("大浦", 139.1935, 34.3345),
+        ("小浜", 139.2235, 34.3335)]:
+    lo, la = BAY_NODES[name]
+    ax.plot(lo, la, "o", ms=7, color="#7b2d8b", mec="white", zorder=6)
+    ax.annotate(f"{name}：丸い湾入\n（二次噴火口跡とされる）", xy=(lo, la), xytext=(tx, ty),
+                fontsize=9.5, color="#4a145a",
+                bbox=dict(boxstyle="round,pad=0.25", fc="white", alpha=0.85, ec="#b48ec7"),
+                arrowprops=dict(arrowstyle="->", lw=1.1, color="#7b2d8b"))
+ax.set_title("式根島の標高と丸い湾入部（等高線 10・30・50・70・90 m）")
+finish(fig, "fig02_elevation.png",
+       "出典：国土地理院 標高タイル（dem5a・z15）を加工／湾の位置は© OpenStreetMap contributors（ODbL）"
+       "／二次噴火口跡は既存文献調査に基づく解釈")
 
 # fig03 傾斜
 fig, ax = map_ax()
@@ -119,34 +144,39 @@ finish(fig, "fig03_slope.png", SRC_GSI + "／傾斜は格子間勾配の計算�
 iy = int(np.argmin(abs(lats-maxlat))); ix = int(np.argmin(abs(lons-maxlon)))
 fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharey=True)
 prof = np.where(np.isnan(h[iy, :]), 0, h[iy, :])
-dist = (lons-lons[0])*111.32*math.cos(math.radians(34.325))
+# 距離の起点は、この断面で最初に陸地（標高0.5m超）に当たる西端
+west_ix = int(np.argmax(prof > 0.5))
+dist = (lons-lons[west_ix])*111.32*math.cos(math.radians(34.325))
 m = (lons >= 139.192) & (lons <= 139.238)
 axes[0].fill_between(dist[m], prof[m], color="seagreen", alpha=0.55)
 axes[0].plot(dist[m], prof[m], color="#14532d", lw=1.2)
 axes[0].axhspan(30, 50, color="gold", alpha=0.25)
-axes[0].text(dist[m][-1]-0.15, 41, "標高30〜50 mの面", ha="right", fontsize=11)
+axes[0].text(0.98, 0.38, "標高30〜50 mの面", transform=axes[0].transAxes,
+             ha="right", fontsize=11)
 peak_d = dist[ix]
 axes[0].plot(peak_d, 107.3, marker="*", ms=18, color="red", mec="white", zorder=6)
 axes[0].annotate("西部高地＝噴出中心付近とされる\n最高点 107 m", xy=(peak_d, 107.3),
                  xytext=(peak_d+0.45, 92), fontsize=12, fontweight="bold",
                  bbox=dict(boxstyle="round,pad=0.35", fc="white", alpha=0.95, ec="#888888"),
                  arrowprops=dict(arrowstyle="->", lw=1.6, color="red"))
-axes[0].annotate("東へ緩やかに下る溶岩流の面 →", xy=(dist[m][-1]-1.6, 62),
+axes[0].annotate("東へ緩やかに下る溶岩流の面 →", xy=(1.55, 62),
                  fontsize=12, fontweight="bold", color="#14532d")
 axes[0].set_title(f"東西断面（緯度 {lats[iy]:.4f}、最高点を通る）　西が高く東へ下る", loc="left")
-axes[0].set_xlim(1.75, 4.65)
-axes[0].set_xlabel("西端からの距離（km）"); axes[0].set_ylabel("標高（m）"); axes[0].grid(alpha=0.3)
+axes[0].set_xlim(-0.15, 2.75)
+axes[0].set_xlabel("この断面の西端からの距離（km）"); axes[0].set_ylabel("標高（m）"); axes[0].grid(alpha=0.3)
 prof2 = np.where(np.isnan(h[:, ix]), 0, h[:, ix])
-dist2 = (lats[0]-lats)*110.54
+# 距離の起点は、この断面で最初に陸地に当たる北端
+north_iy = int(np.argmax(prof2 > 0.5))
+dist2 = (lats[north_iy]-lats)*110.54
 m2 = (lats >= 34.310) & (lats <= 34.340)
 axes[1].fill_between(dist2[m2], prof2[m2], color="darkorange", alpha=0.55)
 axes[1].plot(dist2[m2], prof2[m2], color="#7c2d12", lw=1.2)
 axes[1].set_title(f"南北断面（経度 {lons[ix]:.4f}、最高点を通る）", loc="left")
-axes[1].set_xlim(1.65, 2.75)
-axes[1].set_xlabel("北端からの距離（km）"); axes[1].set_ylabel("標高（m）"); axes[1].grid(alpha=0.3)
+axes[1].set_xlim(-0.1, 0.9)
+axes[1].set_xlabel("この断面の北端からの距離（km）"); axes[1].set_ylabel("標高（m）"); axes[1].grid(alpha=0.3)
 fig.suptitle("式根島の断面図：東西勾配は溶岩流の履歴そのもの", fontsize=16, fontweight="bold")
 finish(fig, "fig04_profiles.png",
-       SRC_GSI + "／縦軸は強調表示（水平距離より拡大）。地質注記は解釈（interim-02）")
+       SRC_GSI + "／縦軸は強調表示（水平距離より拡大）。地質注記は既存文献調査に基づく解釈")
 
 # fig05 標高ヒストグラム
 hl = h[land]
