@@ -60,6 +60,29 @@ def map_ax(figsize=(9, 7.5)):
     ax.text(139.195+km/2, 34.3122, "1 km", ha="center", fontsize=10)
     return fig, ax
 
+# 丸い湾入部の注記位置は、湾の水面側にあるOSM実データから取得する。
+# 泊: 泊海水浴場（natural=beach way）の頂点平均 / 大浦: 大浦（natural=bay node）
+# 小浜: 小浜漁港（harbour=yes node）。地名ノード（place=neighbourhood）は陸側のため使わない。
+import xml.etree.ElementTree as ET
+_osm = ET.parse(os.path.join(OUT, "osm_map_2026-12-17.xml")).getroot()
+_nodes = {n.get("id"): (float(n.get("lon")), float(n.get("lat")),
+                        {t.get("k"): t.get("v") for t in n.iter("tag")})
+          for n in _osm.iter("node")}
+BAY_POINTS = {}
+for _lo, _la, _tags in _nodes.values():
+    if _tags.get("name") == "大浦" and _tags.get("natural") == "bay":
+        BAY_POINTS["大浦"] = (_lo, _la)
+    if _tags.get("name") == "小浜漁港" and _tags.get("harbour") == "yes":
+        BAY_POINTS["小浜"] = (_lo, _la)
+for _way in _osm.iter("way"):
+    _tags = {t.get("k"): t.get("v") for t in _way.iter("tag")}
+    if _tags.get("name") == "泊海水浴場" and _tags.get("natural") == "beach":
+        _pts = [_nodes[nd.get("ref")][:2] for nd in _way.iter("nd")]
+        BAY_POINTS["泊"] = (sum(p[0] for p in _pts)/len(_pts),
+                            sum(p[1] for p in _pts)/len(_pts))
+assert set(BAY_POINTS) == {"泊", "大浦", "小浜"}, BAY_POINTS
+print("bay points (OSM, water side):", BAY_POINTS)
+
 ls = LightSource(azdeg=315, altdeg=45)
 hill = ls.hillshade(np.where(np.isnan(h), 0, h), vert_exag=2, dx=dx, dy=dy)
 
@@ -80,10 +103,11 @@ ax.annotate("東へ緩やかに下る溶岩流の面\n（中央〜東部は標�
 # 東西勾配の矢印
 ax.annotate("", xy=(139.230, 34.3285), xytext=(139.200, 34.3285),
             arrowprops=dict(arrowstyle="->", lw=2.2, color="#1a6b3c", ls="--"))
-for name, lo, la, tx, ty in [
-        ("泊", 139.2115, 34.3360, 139.2045, 34.3378),
-        ("大浦", 139.2081, 34.3306, 139.1935, 34.3345),
-        ("小浜", 139.2200, 34.3303, 139.2235, 34.3335)]:
+for name, tx, ty in [
+        ("泊", 139.2045, 34.3378),
+        ("大浦", 139.1935, 34.3345),
+        ("小浜", 139.2235, 34.3335)]:
+    lo, la = BAY_POINTS[name]
     ax.plot(lo, la, "o", ms=7, color="#7b2d8b", mec="white", zorder=6)
     ax.annotate(f"{name}：丸い湾入\n（二次噴火口跡とされる）", xy=(lo, la), xytext=(tx, ty),
                 fontsize=9.5, color="#4a145a",
@@ -94,18 +118,7 @@ finish(fig, "fig01_hillshade_elevation.png",
        SRC_GSI + "／地質の注記は既存文献調査に基づく解釈")
 
 # fig02 標高段彩（SNS第3弾用：丸い湾入部の注記）
-# 湾の位置はOSMノード座標（figures/osm_map_2026-12-17.xml）から取得する。
-# 大浦: natural=bay / 泊・小浜: place=neighbourhood
-import xml.etree.ElementTree as ET
-_osm = ET.parse(os.path.join(OUT, "osm_map_2026-12-17.xml")).getroot()
-BAY_NODES = {}
-for _node in _osm.iter("node"):
-    _tags = {t.get("k"): t.get("v") for t in _node.iter("tag")}
-    if _tags.get("name") in ("泊", "大浦", "小浜") and (
-            _tags.get("natural") == "bay" or _tags.get("place") == "neighbourhood"):
-        BAY_NODES[_tags["name"]] = (float(_node.get("lon")), float(_node.get("lat")))
-assert set(BAY_NODES) == {"泊", "大浦", "小浜"}, BAY_NODES
-print("bay nodes (OSM):", BAY_NODES)
+# 湾の位置は上記 BAY_POINTS（湾の水面側のOSM実データ）を使う。
 
 fig, ax = map_ax((10, 8))
 im = ax.imshow(hm, cmap="terrain", extent=extent, origin="upper", vmin=0, vmax=110)
@@ -121,7 +134,7 @@ for name, tx, ty in [
         ("泊", 139.2045, 34.3378),
         ("大浦", 139.1935, 34.3345),
         ("小浜", 139.2235, 34.3335)]:
-    lo, la = BAY_NODES[name]
+    lo, la = BAY_POINTS[name]
     ax.plot(lo, la, "o", ms=7, color="#7b2d8b", mec="white", zorder=6)
     ax.annotate(f"{name}：丸い湾入\n（二次噴火口跡とされる）", xy=(lo, la), xytext=(tx, ty),
                 fontsize=9.5, color="#4a145a",
