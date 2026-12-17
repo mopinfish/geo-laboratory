@@ -1,0 +1,20 @@
+{
+ "building_count_osm": 1109,
+ "nn_distance_mean_m": 14.297937698285168,
+ "nn_distance_median_m": 10.904585509515734,
+ "nn_lt_10m_pct": 42.83137962128043,
+ "nn_ge_30m_pct": 6.402164111812443,
+ "building_elev_mean_m": 30.782642019837688,
+ "building_elev_median_m": 33.13,
+ "building_elev_lt20m_pct": 16.68169522091975,
+ "building_elev_20_50m_pct": 81.33453561767358,
+ "building_elev_ge50m_pct": 1.9837691614066726,
+ "lon_range": [
+  139.2019864,
+  139.2254623
+ ],
+ "lat_range": [
+  34.3191941,
+  34.3363239
+ ]
+}
